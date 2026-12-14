@@ -34,6 +34,42 @@ function cleanUrl(urlString: string): string {
   }
 }
 
+function formatMarkdownDestination(
+  destination: string,
+  opaqueScheme: string,
+  sourceUrl?: string,
+  cleanUrls?: boolean,
+): string {
+  // Remove line wrapping before URL resolution can percent-encode it.
+  let target = destination.trim().replace(/[ \t\r\n]+/g, (run) =>
+    /[\r\n]/.test(run) ? "" : run.replace(/\t/g, ""),
+  );
+  if (!target) {
+    return "";
+  }
+
+  const opaque = target.startsWith(opaqueScheme);
+  if (sourceUrl && !opaque && !/^https?:/i.test(target)) {
+    try {
+      target = url.resolve(sourceUrl, target);
+    } catch (error) {
+      console.warn(
+        `Failed to resolve URL ${target} against ${sourceUrl}:`,
+        error,
+      );
+    }
+  }
+
+  if (cleanUrls) {
+    target = cleanUrl(target);
+  }
+
+  target = opaque
+    ? target.replace(/\s+/g, "")
+    : target.replace(/[^\S ]/g, "").replace(/ /g, "%20");
+  return target.replace(/([()])/g, "\\$1");
+}
+
 /**
  * Extract the main content from an HTML string if requested
  */
@@ -221,38 +257,18 @@ export function htmlToMarkdown(
     },
 
     replacement: function (content: string, node: any) {
-      let href = node.getAttribute("href");
-      if (href) {
-        // Convert relative URLs to absolute if sourceUrl is provided
-        if (
-          sourceUrl &&
-          !href.startsWith("http") &&
-          !href.startsWith("mailto:")
-        ) {
-          try {
-            href = url.resolve(sourceUrl, href);
-          } catch (error) {
-            console.warn(
-              `Failed to resolve URL ${href} against ${sourceUrl}:`,
-              error,
-            );
-          }
-        }
-
-        // Clean URL if cleanUrls option is enabled (default false)
-        if (options?.cleanUrls) {
-          href = cleanUrl(href);
-        }
-
-        href = href.replace(/([()])/g, "\\$1");
-      }
+      const href = formatMarkdownDestination(
+        node.getAttribute("href"),
+        "mailto:",
+        sourceUrl,
+        options?.cleanUrls,
+      );
       let title = cleanAttribute(node.getAttribute("title"));
       if (title) title = ' "' + title.replace(/"/g, '\\"') + '"';
 
       const fixedContent = content.replace(/\s+/g, " ").trim();
-      const fixedHref = href.replace(/\s+/g, "").trim();
 
-      return `[${fixedContent}](${fixedHref}${title || ""})`;
+      return `[${fixedContent}](${href}${title || ""})`;
     },
   });
 
@@ -260,38 +276,23 @@ export function htmlToMarkdown(
     filter: "img",
 
     replacement: function (content: string, node: any) {
-      let src = node.getAttribute("src");
-      if (src) {
-        // Convert relative URLs to absolute if sourceUrl is provided
-        if (sourceUrl && !src.startsWith("http") && !src.startsWith("data:")) {
-          try {
-            src = url.resolve(sourceUrl, src);
-          } catch (error) {
-            console.warn(
-              `Failed to resolve URL ${src} against ${sourceUrl}:`,
-              error,
-            );
-          }
-        }
-
-        // Clean URL if cleanUrls option is enabled (default false)
-        if (options?.cleanUrls) {
-          src = cleanUrl(src);
-        }
-
-        src = src.replace(/([()])/g, "\\$1");
-      } else {
-        return ""; // No source, no image
+      const src = node.getAttribute("src");
+      if (!src) {
+        return "";
       }
+      const target = formatMarkdownDestination(
+        src,
+        "data:",
+        sourceUrl,
+        options?.cleanUrls,
+      );
 
       let alt = cleanAttribute(node.getAttribute("alt") || "");
       let title = cleanAttribute(node.getAttribute("title"));
 
       if (title) title = ' "' + title.replace(/"/g, '\\"') + '"';
 
-      const fixedSrc = src.replace(/\s+/g, "").trim();
-
-      return `![${alt}](${fixedSrc}${title || ""})`;
+      return `![${alt}](${target}${title || ""})`;
     },
   });
 
