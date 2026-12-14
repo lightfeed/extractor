@@ -229,6 +229,85 @@ describe("HTML to Markdown converter", () => {
   });
 
   describe("URL handling", () => {
+    test.each([
+      {
+        name: "absolute URL without a source URL",
+        destination: " https://cdn.example.com/files/User Manual.pdf ",
+        expected: "https://cdn.example.com/files/User%20Manual.pdf",
+      },
+      {
+        name: "absolute HTTP URL with a source URL",
+        destination: "http://cdn.example.com/files/User (Guide).pdf",
+        sourceUrl: "https://example.com/company/",
+        expected: "http://cdn.example.com/files/User%20\\(Guide\\).pdf",
+      },
+      {
+        name: "relative URL with an http prefix",
+        destination: "httpdocs/User Manual.pdf",
+        sourceUrl: "https://example.com/company/",
+        expected: "https://example.com/company/httpdocs/User%20Manual.pdf",
+      },
+      {
+        name: "relative URL without a source URL",
+        destination: "/files/User Manual.pdf",
+        expected: "/files/User%20Manual.pdf",
+      },
+      {
+        name: "relative URL with a source URL",
+        destination: "/files/User Manual.pdf",
+        sourceUrl: "https://example.com/company/",
+        expected: "https://example.com/files/User%20Manual.pdf",
+      },
+      {
+        name: "already escaped URL",
+        destination: "https://cdn.example.com/files/User%20Manual.pdf",
+        expected: "https://cdn.example.com/files/User%20Manual.pdf",
+      },
+      {
+        name: "URL split across lines",
+        destination: "https://cdn.example.com/files/\n  User Manual.pdf",
+        expected: "https://cdn.example.com/files/User%20Manual.pdf",
+      },
+      {
+        name: "relative URL split across lines with a source URL",
+        destination: "files/\n  User Manual.pdf",
+        sourceUrl: "https://example.com/company/",
+        expected: "https://example.com/company/files/User%20Manual.pdf",
+      },
+      {
+        name: "empty trimmed URL with a source URL",
+        destination: " \t\n ",
+        sourceUrl: "https://example.com/company/",
+        expected: "",
+      },
+    ])(
+      "should preserve URL spaces ($name)",
+      ({ destination, expected, sourceUrl }) => {
+        const html = `<a href="${destination}">Manual</a><img src="${destination}" alt="Cover">`;
+        const markdown = htmlToMarkdown(
+          html,
+          { includeImages: true },
+          sourceUrl
+        );
+
+        expect(markdown).toContain(`[Manual](${expected})`);
+        expect(markdown).toContain(`![Cover](${expected})`);
+      }
+    );
+
+    test("should preserve mailto and data URL handling", () => {
+      const html =
+        '<a href="mailto:user@example.com">Email</a><img src="data:image/png;base64,QU JD" alt="Cover">';
+      const markdown = htmlToMarkdown(
+        html,
+        { includeImages: true },
+        "https://example.com/"
+      );
+
+      expect(markdown).toContain("[Email](mailto:user@example.com)");
+      expect(markdown).toContain("![Cover](data:image/png;base64,QUJD)");
+    });
+
     test("should convert relative URLs to absolute URLs when sourceUrl is provided", () => {
       const html = `
         <a href="/about">About Us</a>
